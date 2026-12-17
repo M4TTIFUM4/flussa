@@ -151,15 +151,30 @@
 
     var data = new FormData(form);
     var action = form.getAttribute("action");
+    var body = "Nome: " + data.get("nome") + "\nAzienda: " + (data.get("azienda") || "-") + "\nEmail: " + data.get("email") +
+      "\nTelefono: " + (data.get("telefono") || "-") + "\n\nAttività che fa perdere più tempo:\n" + (data.get("messaggio") || "-");
+    var mailto = "mailto:" + EMAIL + "?subject=" + encodeURIComponent("Richiesta call gratuita") + "&body=" + encodeURIComponent(body);
     if (action) {
+      var btn = form.querySelector("button[type=submit]");
+      if (btn) btn.disabled = true;
       msg.textContent = "Invio in corso…";
-      fetch(action, { method: "POST", body: JSON.stringify(Object.fromEntries(data)), headers: { "Content-Type": "application/json", Accept: "application/json" } })
-        .then(function (r) { if (!r.ok) throw 0; form.reset(); msg.textContent = "Grazie! Ti ricontattiamo al più presto per fissare la call."; })
-        .catch(function () { msg.textContent = "Qualcosa è andato storto. Scrivici a " + EMAIL; });
+      // Se il servizio non risponde entro 12 secondi si interrompe e si propone l'email già compilata.
+      var ctrl = window.AbortController ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 12000) : null;
+      fetch(action, { method: "POST", body: JSON.stringify(Object.fromEntries(data)), headers: { "Content-Type": "application/json", Accept: "application/json" }, signal: ctrl ? ctrl.signal : undefined })
+        .then(function (r) { if (!r.ok) throw 0; return r.json().catch(function () { return {}; }); })
+        .then(function (j) { if (j && String(j.success) === "false") throw 0; form.reset(); msg.textContent = "Grazie! Ti ricontattiamo al più presto per fissare la call."; })
+        .catch(function () {
+          msg.textContent = "Il modulo non risponde in questo momento. ";
+          var a = document.createElement("a");
+          a.href = mailto;
+          a.textContent = "Inviaci la richiesta via email (già compilata)";
+          msg.appendChild(a);
+          msg.appendChild(document.createTextNode(" oppure scrivi a " + EMAIL));
+        })
+        .then(function () { if (timer) clearTimeout(timer); if (btn) btn.disabled = false; });
     } else {
-      var body = "Nome: " + data.get("nome") + "\nAzienda: " + (data.get("azienda") || "-") + "\nEmail: " + data.get("email") +
-        "\nTelefono: " + (data.get("telefono") || "-") + "\n\nAttività che fa perdere più tempo:\n" + (data.get("messaggio") || "-");
-      window.location.href = "mailto:" + EMAIL + "?subject=" + encodeURIComponent("Richiesta call gratuita") + "&body=" + encodeURIComponent(body);
+      window.location.href = mailto;
       msg.textContent = "Si sta aprendo il tuo programma di posta.";
     }
   });
