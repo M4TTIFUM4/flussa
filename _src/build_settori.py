@@ -357,9 +357,8 @@ def render(p):
             <h2>{p['cta']}</h2>
             <p>Prenota una call gratuita di 30 minuti: ci racconti come lavorate e ti diciamo con onestà cosa si può automatizzare e quanto tempo risparmieresti.</p>
           </div>
-          <form class="cta__form" id="lead-form" action="https://formsubmit.co/ajax/info@officinaquantica.it" method="POST" novalidate>
+          <form class="cta__form" id="lead-form" action="mailto:info@officinaquantica.it" method="POST" enctype="text/plain" novalidate>
             <input type="hidden" name="_subject" value="FlussAI ({p['menu']}): richiesta di call gratuita">
-            <input type="hidden" name="_template" value="table">
             <input type="hidden" name="pagina" value="{p['menu']}">
             <input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
             <div class="row">

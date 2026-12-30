@@ -134,10 +134,30 @@
   toast.querySelector(".toast__go").addEventListener("click", hideToast);
   }
 
-  /* Modulo: invio tramite l'endpoint indicato in action; senza endpoint si apre il client email. */
+  /* Modulo: nessun servizio esterno, si apre l'app di posta del visitatore con l'email già compilata. */
   var form = document.getElementById("lead-form");
   var msg = document.getElementById("form-msg");
   var EMAIL = "info@officinaquantica.it";
+  /* Dopo il clic: istruzioni e alternative per chi non ha un programma di posta configurato. */
+  function showMailHelp(subject, body, mailto) {
+    function link(text, href) {
+      var a = document.createElement("a");
+      a.href = href;
+      a.textContent = text;
+      a.style.textDecoration = "underline";
+      return a;
+    }
+    msg.textContent = "Si apre la tua app di posta con l'email già compilata: premi Invia per spedirla. Non si è aperta? ";
+    msg.appendChild(link("Riprova", mailto));
+    msg.appendChild(document.createTextNode(", "));
+    var gmail = link("apri Gmail", "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(EMAIL) +
+      "&su=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body));
+    gmail.target = "_blank";
+    gmail.rel = "noopener";
+    msg.appendChild(gmail);
+    msg.appendChild(document.createTextNode(" oppure scrivi a " + EMAIL + "."));
+  }
+
   if (form) {
   form.addEventListener("submit", function (e) {
     e.preventDefault();
@@ -150,33 +170,14 @@
     if (!ok) { msg.textContent = "Completa i campi evidenziati."; return; }
 
     var data = new FormData(form);
-    var action = form.getAttribute("action");
+    var subject = data.get("_subject") || "Richiesta call gratuita";
     var body = "Nome: " + data.get("nome") + "\nAzienda: " + (data.get("azienda") || "-") + "\nEmail: " + data.get("email") +
       "\nTelefono: " + (data.get("telefono") || "-") + "\n\nAttività che fa perdere più tempo:\n" + (data.get("messaggio") || "-");
-    var mailto = "mailto:" + EMAIL + "?subject=" + encodeURIComponent("Richiesta call gratuita") + "&body=" + encodeURIComponent(body);
-    if (action) {
-      var btn = form.querySelector("button[type=submit]");
-      if (btn) btn.disabled = true;
-      msg.textContent = "Invio in corso…";
-      // Se il servizio non risponde entro 12 secondi si interrompe e si propone l'email già compilata.
-      var ctrl = window.AbortController ? new AbortController() : null;
-      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 12000) : null;
-      fetch(action, { method: "POST", body: JSON.stringify(Object.fromEntries(data)), headers: { "Content-Type": "application/json", Accept: "application/json" }, signal: ctrl ? ctrl.signal : undefined })
-        .then(function (r) { if (!r.ok) throw 0; return r.json().catch(function () { return {}; }); })
-        .then(function (j) { if (j && String(j.success) === "false") throw 0; form.reset(); msg.textContent = "Grazie! Ti ricontattiamo al più presto per fissare la call."; })
-        .catch(function () {
-          msg.textContent = "Il modulo non risponde in questo momento. ";
-          var a = document.createElement("a");
-          a.href = mailto;
-          a.textContent = "Inviaci la richiesta via email (già compilata)";
-          msg.appendChild(a);
-          msg.appendChild(document.createTextNode(" oppure scrivi a " + EMAIL));
-        })
-        .then(function () { if (timer) clearTimeout(timer); if (btn) btn.disabled = false; });
-    } else {
-      window.location.href = mailto;
-      msg.textContent = "Si sta aprendo il tuo programma di posta.";
-    }
+    body = body.replace(/\r?\n/g, "\r\n");
+    var mailto = "mailto:" + EMAIL + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
+
+    showMailHelp(subject, body, mailto);
+    window.location.href = mailto;
   });
   form.querySelectorAll("input, textarea").forEach(function (el) {
     el.addEventListener("input", function () { (el.type === "checkbox" ? el.parentElement : el).classList.remove("invalid"); });
