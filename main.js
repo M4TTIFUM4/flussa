@@ -134,11 +134,12 @@
   toast.querySelector(".toast__go").addEventListener("click", hideToast);
   }
 
-  /* Modulo: nessun servizio esterno, si apre l'app di posta del visitatore con l'email già compilata. */
+  /* Modulo: le richieste vanno allo script Google, che le salva nel foglio e le inoltra via email. Riserva: email già compilata. */
   var form = document.getElementById("lead-form");
   var msg = document.getElementById("form-msg");
   var EMAIL = "info@officinaquantica.it";
-  /* Dopo il clic: istruzioni e alternative per chi non ha un programma di posta configurato. */
+  var ENDPOINT = "https://script.google.com/macros/s/AKfycbwo9VpK1BpaeuAt9l_V3aWnlRISIEYFotkWSIXwc6ZkQZTMqB1exmjV5ilxNf7iKMRLlg/exec";
+  /* Riserva: se il servizio non risponde, la richiesta non si perde e si può spedire via email. */
   function showMailHelp(subject, body, mailto) {
     function link(text, href) {
       var a = document.createElement("a");
@@ -147,8 +148,8 @@
       a.style.textDecoration = "underline";
       return a;
     }
-    msg.textContent = "Si apre la tua app di posta con l'email già compilata: premi Invia per spedirla. Non si è aperta? ";
-    msg.appendChild(link("Riprova", mailto));
+    msg.textContent = "L'invio automatico non ha risposto. Puoi spedire la stessa richiesta via email, già compilata: ";
+    msg.appendChild(link("apri l'app di posta", mailto));
     msg.appendChild(document.createTextNode(", "));
     var gmail = link("apri Gmail", "https://mail.google.com/mail/?view=cm&fs=1&to=" + encodeURIComponent(EMAIL) +
       "&su=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body));
@@ -156,6 +157,17 @@
     gmail.rel = "noopener";
     msg.appendChild(gmail);
     msg.appendChild(document.createTextNode(" oppure scrivi a " + EMAIL + "."));
+  }
+
+  /* Invia la richiesta allo script Google; ok() solo se la conferma arriva davvero.
+     Il corpo è testo semplice perché Apps Script non gestisce le richieste preliminari CORS. */
+  function sendRequest(payload, ok, ko) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 25000);
+    fetch(ENDPOINT, { method: "POST", body: JSON.stringify(payload), signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) { if (!j || j.ok !== true) throw new Error("richiesta non accettata"); })
+      .then(function () { clearTimeout(timer); ok(); }, function () { clearTimeout(timer); ko(); });
   }
 
   if (form) {
@@ -176,8 +188,20 @@
     body = body.replace(/\r?\n/g, "\r\n");
     var mailto = "mailto:" + EMAIL + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
 
-    showMailHelp(subject, body, mailto);
-    window.location.href = mailto;
+    var payload = Object.fromEntries(data);
+    payload.sito = "FlussAI";
+    payload.pagina = location.pathname;
+    var btn = form.querySelector("button[type=submit]");
+    if (btn) btn.disabled = true;
+    msg.textContent = "Invio in corso…";
+    sendRequest(payload, function () {
+      if (btn) btn.disabled = false;
+      form.reset();
+      msg.textContent = "Grazie! Ti ricontattiamo al più presto per fissare la call.";
+    }, function () {
+      if (btn) btn.disabled = false;
+      showMailHelp(subject, body, mailto);
+    });
   });
   form.querySelectorAll("input, textarea").forEach(function (el) {
     el.addEventListener("input", function () { (el.type === "checkbox" ? el.parentElement : el).classList.remove("invalid"); });
